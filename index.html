@@ -889,7 +889,7 @@
         </select>
       </div>
       <div class="row">
-        <label class="lb" for="mm">문서에 넣을 크기 <span class="hint">한글·워드에 넣으면 이 크기로 들어가요</span></label>
+        <label class="lb" for="mm">문서에 넣을 크기 <span class="hint">도장 지름(가로) 기준 · 한글·워드에 이 크기로 들어가요</span></label>
         <select id="mm">
           <option value="0">정하지 않음</option>
           <option value="10">10mm</option>
@@ -1061,7 +1061,7 @@ const S = {
   border:52, pad:40, rot:0,
   ink:34, grain:45, rough:28,
   size:256,                 // 저장 이미지 크기 (px)
-  mm:15,                    // 문서에 넣을 실제 크기 (mm). PNG 에는 해상도(pHYs)로, SVG 에는 width·height 로 적는다. 0 이면 적지 않는다
+  mm:15,                    // 문서에 넣을 도장의 실제 크기 (mm, 여백을 뺀 도장 폭). PNG 에는 해상도(pHYs)로, SVG 에는 width·height 로 적는다. 0 이면 적지 않는다
   seed:20260730,
 };
 
@@ -1404,6 +1404,12 @@ function stampRadius(size, shape, rotation, rough){
   }
   return size*0.455/(extent+rough/100*0.0675);
 }
+/* 도장의 가로 크기(px) — 원형은 지름, 사각은 한 변, 타원은 긴 쪽. 기울여도 도장 자체의 폭이다.
+   이미지에는 기울기·요철을 담을 여백이 있어 도장은 이미지보다 작다(원형이면 약 89%).
+   '문서에 넣을 크기(mm)'는 이미지가 아니라 이 도장 크기를 가리킨다 — 실제 도장도 지름·한 변으로 잰다. */
+function stampWidthPx(size, st){ return 2*stampRadius(size, st.shape, st.rot, st.rough); }
+/* 도장이 st.mm 로 들어가게 할 때 여백까지 포함한 이미지 전체의 크기(mm) */
+function imageMm(size, st){ return st.mm*size/stampWidthPx(size, st); }
 
 /* 도장 하나의 기하 정보. 캔버스(render)와 SVG(stampSVG)가 같은 계산을 쓰도록 따로 뺐다. ctx 는 글자 측정에만 쓴다.
    선(outer·inner·double)은 {inset: 윤곽을 안으로 들인 양, lw: 선 두께, amp: 요철 배율}.
@@ -2107,9 +2113,9 @@ const PRESETS = {
   brush:{ suffix:'', shape:'rounded', style:'yang', layout:'auto', color:'#a3382c',
           fontIdx:fontIdxOf('Yeon Sung'), border:36, pad:80, glyphFill:104, spacing:5, doubleBorder:false,
           ink:20, grain:55, rough:24, rot:-2, stretch:false },
-  personal:{ spacing:0, doubleBorder:false, suffix:'인', shape:'circle', style:'yang', layout:'auto',
+  personal:{ spacing:0, doubleBorder:false, suffix:'인', shape:'circle', style:'yang', layout:'auto', color:'#b3272d',
              fontIdx:0, border:52, pad:40, glyphFill:100, ink:34, grain:45, rough:28, rot:0, stretch:true },
-  nakgwan:{ spacing:0, doubleBorder:false, suffix:'印', shape:'rounded', style:'eum', layout:'grid',
+  nakgwan:{ spacing:0, doubleBorder:false, suffix:'印', shape:'rounded', style:'eum', layout:'grid', color:'#b3272d',
              fontIdx:2, border:38, pad:58, glyphFill:101, ink:44, grain:38, rough:40, rot:-2, stretch:true },
   soft:{ ink:16, grain:62, rough:14 },
   worn:{ ink:62, grain:34, rough:58 },
@@ -2464,8 +2470,9 @@ function loadState(){
       else if(k==='size'){ if([...$('size').options].some(o=>+o.value===v)) S.size=v; }
       else if(k==='mm')  { if([...$('mm').options].some(o=>+o.value===v)) S.mm=v; }
       else if(k==='fontIdx'){
-        const i=Math.min(BUILTIN_FONT_COUNT-1, Math.max(0, Math.round(v)));
-        S[k]=FONTS[i].hidden ? DEFAULT_FONT_IDX : i;   // 숨긴 글씨체를 가리키면 기본 글씨체로 (내 글꼴은 아래에서 id 로)
+        // 숨긴 글씨체나 목록 밖 번호(지워졌거나 저장되지 못한 내 글꼴)를 가리키면 기본 글씨체로. 내 글꼴은 아래에서 id 로 찾는다
+        const i=Math.round(v), f=i>=0 && i<BUILTIN_FONT_COUNT && FONTS[i];
+        S[k]=(f && !f.hidden) ? i : DEFAULT_FONT_IDX;
       }
       else if(k==='hanjaFontIdx'){                       // 한자가 있는 글씨체만, 아니면 '한글 글씨체와 같게'
         const i=Math.round(v), f=i<BUILTIN_FONT_COUNT && FONTS[i];
@@ -2595,8 +2602,8 @@ function pngSetDpi(bytes, ppm){
   let o=0; for(const a of out){ res.set(a, o); o+=a.length; }
   return res;
 }
-/* 실제 크기 mm 로 넣을 때 size px 그림의 미터당 픽셀 수 */
-function pixelsPerMetre(size, mm){ return Math.round(size/mm*1000); }
+/* px 픽셀이 실제 크기 mm 가 되게 하는 미터당 픽셀 수. px 에는 이미지가 아니라 도장의 폭(stampWidthPx)을 넣는다 */
+function pixelsPerMetre(px, mm){ return Math.round(px/mm*1000); }
 
 /* 저장·복사 결과 문구. kind: 'ok'(초록) | 'err'(붉게 굵게) | 'busy'(회색). ok 문구는 설정이 바뀌면 지운다. */
 function setStatus(msg, kind='busy'){
@@ -2623,9 +2630,9 @@ async function renderToBlob(st, size, background=null){
     else reject(new Error('이미지를 만들지 못했습니다. 다시 시도하세요.'));
   },'image/png'));
   if(!(st.mm>0)) return blob;
-  // 실제 크기를 적는다. 못 적어도 그림은 멀쩡하므로 그대로 내준다.
+  // 실제 크기를 적는다 — 여백을 뺀 도장이 st.mm 가 되게. 못 적어도 그림은 멀쩡하므로 그대로 내준다.
   try{
-    const bytes=pngSetDpi(new Uint8Array(await blob.arrayBuffer()), pixelsPerMetre(size, st.mm));
+    const bytes=pngSetDpi(new Uint8Array(await blob.arrayBuffer()), pixelsPerMetre(stampWidthPx(size, st), st.mm));
     return new Blob([bytes], {type:'image/png'});
   }catch(e){ console.error(e); return blob; }
 }
@@ -2816,8 +2823,9 @@ function stampSVG(st, size, fontCss, outline=new Map()){
     body=(g.outer ? stroke(g.outer, color) : '')+(g.double ? stroke(g.double, color) : '')+textG(color);
   }
   const style=fontCss ? `<style>${fontCss}</style>` : `<style>@import url("${esc(FONT_CSS_URL)}");</style>`;
+  const dim=st.mm>0 ? +imageMm(size, st).toFixed(3)+'mm' : size;   // 도장이 st.mm 가 되도록 여백만큼 크게 적는다
   return `<?xml version="1.0" encoding="UTF-8"?>\n`
-    +`<svg xmlns="http://www.w3.org/2000/svg" width="${st.mm ? st.mm+'mm' : size}" height="${st.mm ? st.mm+'mm' : size}" viewBox="0 0 ${size} ${size}">`
+    +`<svg xmlns="http://www.w3.org/2000/svg" width="${dim}" height="${dim}" viewBox="0 0 ${size} ${size}">`
     +style+`<g transform="translate(${size/2} ${size/2}) rotate(${st.rot})">${body}</g></svg>`;
 }
 $('saveSvg').addEventListener('click', ()=>withBusy('SVG를 만들고 있습니다…', async()=>{

@@ -89,3 +89,17 @@ test('pngSetDpi inserts a pHYs chunk after IHDR, replaces an old one, and leaves
   const junk=new Uint8Array([1,2,3]);
   assert.equal(context.pngSetDpi(junk,ppm),junk);
 });
+test('문서에 넣을 크기(mm)는 여백을 뺀 도장 폭 기준이다',()=>{
+  const context={};vm.createContext(context);
+  vm.runInContext(script.slice(script.indexOf('function shapeExp('),script.indexOf('/* 테두리를 미세하게')),context);
+  vm.runInContext(script.slice(script.indexOf('/* 회전된 윤곽과'),script.indexOf('/* 도장 하나의 기하 정보')),context);
+  vm.runInContext(script.slice(script.indexOf('function pixelsPerMetre('),script.indexOf('/* 저장·복사 결과 문구')),context);
+  for(const st of [{shape:'circle',rot:0,rough:28,mm:15},{shape:'square',rot:12,rough:0,mm:24},{shape:'ellipse',rot:-5,rough:60,mm:30}]){
+    const size=256, w=context.stampWidthPx(size,st);
+    assert.ok(w<size, '도장은 이미지보다 작다');
+    const ppm=context.pixelsPerMetre(w,st.mm);
+    assert.ok(Math.abs(w/ppm*1000-st.mm)<0.01, '도장 폭이 고른 mm 로 들어간다');
+    assert.ok(Math.abs(size/ppm*1000-context.imageMm(size,st))<0.01, 'SVG 의 이미지 크기도 같은 비율');
+    assert.ok(context.imageMm(size,st)>st.mm);
+  }
+});
