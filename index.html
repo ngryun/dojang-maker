@@ -7,6 +7,21 @@
 <meta name="color-scheme" content="only light">
 <meta name="description" content="이름을 넣으면 배경이 투명한 도장(인감) PNG를 만들어 주는 웹 도구. 글씨체·모양·색을 고르고 잉크 번짐까지 조절할 수 있습니다.">
 <title>도장 만들기 — 투명배경 인감 이미지 생성기</title>
+<!-- 메신저·SNS 에 주소를 붙였을 때 보이는 미리보기. 그림 주소는 절대 주소여야 해서 배포 주소를 그대로 적는다(주소가 바뀌면 여기도 고친다). -->
+<link rel="canonical" href="https://ngryun.github.io/dojang-maker/">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:site_name" content="도장 만들기">
+<meta property="og:title" content="도장 만들기 — 투명배경 인감 이미지 생성기">
+<meta property="og:description" content="이름을 넣으면 배경이 투명한 도장 이미지가 만들어집니다. 한자 변환, 글씨체 31종, 문서에 넣을 크기(mm)까지.">
+<meta property="og:url" content="https://ngryun.github.io/dojang-maker/">
+<meta property="og:image" content="https://ngryun.github.io/dojang-maker/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="붉은 원형 도장 ‘홍길동인’과 ‘도장 만들기’ 제목">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- 여기서는 화면 글씨체(나눔고딕·나눔명조)만 받는다. 첫 화면을 막지 않도록 media="print" 로 받아 두었다가 다 오면 적용한다.
@@ -892,7 +907,7 @@
         </select>
       </div>
       <div class="row">
-        <label class="lb" for="mm">문서에 넣을 크기 <span class="hint">도장 지름(가로) 기준 · 한글·워드에 이 크기로 들어가요</span></label>
+        <label class="lb" for="mm">문서에 넣을 크기 <span class="hint">도장 지름(가로) 기준 · 저장한 파일을 한글·워드에 넣으면 이 크기로 들어가요</span></label>
         <select id="mm">
           <option value="0">정하지 않음</option>
           <option value="10">10mm</option>
@@ -2808,7 +2823,8 @@ function copyImage(background=null){
       : '이 브라우저는 이미지 복사를 지원하지 않습니다. ')+COPY_FALLBACK, 'err');
     return;
   }
-  const blobPromise=renderToBlob({...S}, +$('size').value, background);
+  const st={...S};
+  const blobPromise=renderToBlob(st, +$('size').value, background);
   // 권한 거부 이후 이미지 생성이 실패해도 미처리 오류를 남기지 않는다.
   blobPromise.catch(()=>{});
   try{
@@ -2818,9 +2834,11 @@ function copyImage(background=null){
     console.error(err);
     return;
   }
-  setStatus(background
+  // 브라우저는 클립보드에 넣는 그림에서 해상도 정보(pHYs)를 지운다 — 복사한 그림은 정한 mm 로 들어가지 않는다
+  const sizeNote=st.mm>0 ? ` 복사한 그림에는 크기(${st.mm}mm)가 담기지 않으니 붙여넣은 뒤 크기를 맞추세요. 정한 크기 그대로 넣으려면 ‘투명배경 PNG 저장’을 쓰세요.` : '';
+  setStatus((background
     ? '흰 배경으로 복사했습니다. 한글에 붙여넣기 하세요. (흰 바탕이 뒤의 글자를 가립니다)'
-    : '투명 배경으로 복사했습니다. 문서에 붙여넣기 하세요.', 'ok');
+    : '투명 배경으로 복사했습니다. 문서에 붙여넣기 하세요.')+sizeNote, 'ok');
   });
 }
 $('copy').addEventListener('click', ()=>copyImage());
@@ -3000,6 +3018,9 @@ $('saveSvg').addEventListener('click', ()=>withBusy('SVG를 만들고 있습니�
   const saved=`내려받았습니다: ${name}`;
   if(lostCustom) setStatus(saved+'. 내 글꼴을 윤곽으로 바꾸지 못해 글꼴 이름만 적었으니, 그 글꼴이 없는 컴퓨터에서는 다르게 보입니다. PNG 저장을 권합니다.', 'err');
   else if(fontCss || !uses.length) setStatus(`${saved} · 벡터${st.mm ? ' · '+st.mm+'mm' : ''} · 글꼴 포함 (${Math.round(svg.length/1024)}KB)${SAVED_WHERE()}`, 'ok');
+  // 파일을 더블클릭해 연 화면(file://)에서는 브라우저가 이 폴더의 글꼴 파일을 읽어 주지 않아, 직접 올린 글씨체를 넣을 수 없다
+  else if(location.protocol==='file:' && uses.some(([f])=>f.group===LOCAL_GROUP))
+    setStatus(saved+'. 파일을 더블클릭해 연 화면에서는 강원교육·경기천년 글씨체를 SVG 에 넣을 수 없어 글꼴 이름만 적었습니다. 누리집 주소로 열어 다시 저장하거나 ‘투명배경 PNG 저장’을 쓰세요.', 'err');
   else setStatus(saved+'. 글꼴을 내려받지 못해 글꼴 이름만 적었으니, 글꼴이 없는 컴퓨터에서는 다른 글씨체로 보일 수 있습니다.', 'err');
 }));
 

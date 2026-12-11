@@ -129,6 +129,34 @@ test('FONTS entries match GOOGLE_FONTS or the local fonts and have valid fallbac
   assert.ok(FONTS.filter(f=>f.hangul===false).length>=5);
   assert.equal(fontSpec(FONTS.find(f=>f.fam==='Yuji Syuku'),220),'400 220px "Yuji Syuku", "Noto Serif KR", "Noto Serif JP", serif');
   assert.equal(fontSpec(FONTS[0],100),'800 100px "Nanum Myeongjo", serif');
+  // 링크 미리보기 설명과 README 에 적은 글씨체 수가 실제 목록과 같아야 한다 (글씨체를 더하면 og-image.png 의 글도 고친다)
+  const count=FONTS.filter(f=>!f.hidden).length;
+  const desc=html.match(/<meta property="og:description" content="([^"]+)"/)[1];
+  assert.match(desc,new RegExp('글씨체 '+count+'종'));
+  const readme=fs.readFileSync(require('node:path').join(__dirname,'../README.md'),'utf8');
+  assert.match(readme,new RegExp('글씨체 '+count+'종'));
+});
+test('link preview and icon tags point to files in the repository',()=>{
+  const path=require('node:path');
+  const base=html.match(/<link rel="canonical" href="([^"]+)"/)[1];
+  assert.match(base,/^https:\/\/[^/]+\/.*\/$/);
+  const og=name=>html.match(new RegExp('<meta property="og:'+name+'" content="([^"]+)"'))[1];
+  assert.equal(og('url'),base);
+  // 미리보기 그림은 절대 주소여야 하고, 그 파일이 저장소에 있어야 한다
+  const image=og('image');
+  assert.ok(image.startsWith(base),'og:image 는 배포 주소 아래의 절대 주소여야 한다');
+  const files=[image.slice(base.length),
+    html.match(/<link rel="icon"[^>]*href="([^"]+)"/)[1],
+    html.match(/<link rel="apple-touch-icon"[^>]*href="([^"]+)"/)[1]];
+  for(const f of files){
+    const buf=fs.readFileSync(path.join(__dirname,'..',f));
+    assert.equal(buf.toString('latin1',1,4),'PNG',f+' 는 PNG 여야 한다');
+    if(f===files[0]){   // 태그에 적은 크기가 실제 그림 크기와 같다 (PNG IHDR)
+      assert.equal(buf.readUInt32BE(16),+og('image:width'));
+      assert.equal(buf.readUInt32BE(20),+og('image:height'));
+    }
+  }
+  assert.match(html,/<meta name="twitter:card" content="summary_large_image">/);
 });
 test('parseHanjaData tolerates bad or partial input',()=>{
   assert.equal(H.parseHanjaData('not json').byReading.size,0);
