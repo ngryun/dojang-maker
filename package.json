@@ -1,0 +1,15 @@
+{
+  "name": "dojang-maker",
+  "private": true,
+  "description": "이름을 넣으면 배경이 투명한 도장(인감) PNG를 만들어 주는 웹 도구",
+  "license": "MIT",
+  "scripts": {
+    "serve": "serve --listen 4173 --no-clipboard .",
+    "test": "node --test tests/export.test.cjs tests/hanja.test.cjs",
+    "test:browser": "node tests/design.test.cjs && node tests/clipboard-background.test.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.66.0",
+    "serve": "^14.2.8"
+  }
+}
