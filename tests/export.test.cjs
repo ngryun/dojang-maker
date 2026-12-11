@@ -103,3 +103,17 @@ test('문서에 넣을 크기(mm)는 여백을 뺀 도장 폭 기준이다',()=>
     assert.ok(context.imageMm(size,st)>st.mm);
   }
 });
+test('공백은 종류와 상관없이 칸을 차지하지 않고, 큰 mm 에 작은 이미지는 해상도가 낮게 나온다',()=>{
+  const context={};vm.createContext(context);
+  vm.runInContext(script.slice(script.indexOf('function shapeExp('),script.indexOf('/* 테두리를 미세하게')),context);
+  vm.runInContext(script.slice(script.indexOf('/* 회전된 윤곽과'),script.indexOf('/* 도장 하나의 기하 정보')),context);
+  const chars=st=>Array.from(context.stampChars(st)).join('|');
+  assert.equal(chars({text:' 남 궁　연\t\n',suffix:'인'}),'남|궁|연|인');     // 일반·전각 공백, 탭, 줄바꿈
+  assert.equal(chars({text:'남​궁⁠',suffix:''}),'남|궁');               // 폭 없는 공백
+  assert.equal(chars({text:'   ',suffix:''}),'');
+  assert.equal(chars({text:'KIM 3반',suffix:'之印'}),'K|I|M|3|반|之|印');
+  const st={shape:'circle',rot:0,rough:28};
+  assert.ok(context.stampDpi(256,{...st,mm:15})>300);
+  assert.ok(context.stampDpi(256,{...st,mm:24})<250);
+  assert.ok(context.stampDpi(512,{...st,mm:36})>300);
+});

@@ -662,6 +662,7 @@
   .hj-cap, .hj-rarehint{flex-basis:100%; font-size:11px; color:var(--muted)}
   .hj-cap{margin-top:4px}
   .hj-empty{font-size:12.5px; color:var(--muted); line-height:52px}
+  .hj-nohit{flex-basis:100%; line-height:1.5; padding:4px 0}   /* 찾는 말에 맞는 한자가 없을 때 */
   .hj-foot{display:grid; gap:6px; padding:10px 16px 14px; border-top:1px solid var(--line); background:var(--panel)}
   .hj-preview{display:flex; align-items:baseline; gap:10px; min-height:30px}
   .hj-preview span{font-size:11px; color:var(--muted); flex:none}
@@ -901,6 +902,11 @@
           <option value="30">30mm · 큰 직인</option>
           <option value="36">36mm</option>
         </select>
+        <!-- 고른 mm 에 비해 이미지가 작아 인쇄하면 흐릴 때만 보인다. 버튼으로 이미지 크기를 올린다. -->
+        <div class="undoline" id="dpiNote" hidden>
+          <span id="dpiMsg" role="status"></span>
+          <button type="button" id="dpiFix"></button>
+        </div>
       </div>
       <!-- 카카오톡·네이버 앱 안의 브라우저에서만 보인다 — 그 안에서는 내려받기가 안 되는 경우가 많다 -->
       <div class="inapp" id="inapp" hidden>
@@ -954,7 +960,7 @@
   <!-- ================= 미리보기 ================= -->
   <div class="stage">
     <div class="canvas-box checker" id="cbox">
-      <canvas id="view" width="700" height="700"></canvas>
+      <canvas id="view" width="700" height="700" role="img" aria-label="도장 미리보기"></canvas>
     </div>
     <label class="toggle-view"><input type="checkbox" id="paper"> 종이 위에 놓고 보기</label>
     <div class="meta" id="meta"></div>
@@ -1410,6 +1416,12 @@ function stampRadius(size, shape, rotation, rough){
 function stampWidthPx(size, st){ return 2*stampRadius(size, st.shape, st.rot, st.rough); }
 /* 도장이 st.mm 로 들어가게 할 때 여백까지 포함한 이미지 전체의 크기(mm) */
 function imageMm(size, st){ return st.mm*size/stampWidthPx(size, st); }
+/* 도장의 가로 폭이 st.mm 일 때 인쇄 해상도(dpi). 300 안팎이면 선명하고, 낮으면 인쇄했을 때 흐리다 */
+function stampDpi(size, st){ return stampWidthPx(size, st)/st.mm*25.4; }
+/* 도장에 찍을 글자들(보조 글자 포함). 공백은 칸을 차지하지 않는다 — 한글 문서·엑셀에서 복사한 이름에 섞여 오는
+   전각 공백·탭·줄바꿈·폭 없는 공백도 걸러 낸다(일반 공백만 거르면 빈 칸이 찍힌다). */
+const BLANK_RE=/[\s​-‍⁠]/;
+function stampChars(st){ return [...st.text, ...st.suffix].filter(c=>!BLANK_RE.test(c)); }
 
 /* 도장 하나의 기하 정보. 캔버스(render)와 SVG(stampSVG)가 같은 계산을 쓰도록 따로 뺐다. ctx 는 글자 측정에만 쓴다.
    선(outer·inner·double)은 {inset: 윤곽을 안으로 들인 양, lw: 선 두께, amp: 요철 배율}.
@@ -1417,8 +1429,7 @@ function imageMm(size, st){ return st.mm*size/stampWidthPx(size, st); }
 const CELL_FILL = 0.96;   // 칸 안에서 글자가 차지하는 몫
 function stampGeometry(ctx, size, st){
   const f = mainFont(st);
-  const chars = [...st.text.trim()].filter(c=>c!==' ');
-  const all = chars.concat([...st.suffix]);
+  const all = stampChars(st);
   const fonts = all.map(ch=>glyphFont(st, ch));   // 글자마다 그릴 글씨체
   const n = all.length;
 
@@ -2055,6 +2066,30 @@ document.querySelectorAll('.swatch').forEach(b=>{
 });
 $('size').addEventListener('change', e=>{ S.size=+e.target.value; schedule(); });
 $('mm').addEventListener('change', e=>{ S.mm=+e.target.value; schedule(); });
+/* 큰 도장을 작은 이미지로 저장하면 인쇄했을 때 흐리다(24mm 에 256px 이면 약 240dpi).
+   그럴 때만 mm 아래에 알리고, 300dpi 를 넘는 가장 작은 이미지 크기로 올리는 버튼을 둔다. */
+const PRINT_DPI_WARN=250, PRINT_DPI_GOOD=300;
+function dpiFixSize(st){
+  const sizes=[...$('size').options].map(o=>+o.value).sort((a,b)=>a-b);
+  return sizes.find(px=>stampDpi(px, st)>=PRINT_DPI_GOOD) || sizes[sizes.length-1];
+}
+function syncDpiNote(){
+  const note=$('dpiNote');
+  const dpi=S.mm>0 ? stampDpi(S.size, S) : Infinity, target=S.mm>0 ? dpiFixSize(S) : S.size;
+  const show=dpi<PRINT_DPI_WARN && target>S.size;
+  if(show){
+    const msg=`${S.mm}mm 도장에 ${S.size}px은 인쇄하면 흐릴 수 있어요(약 ${Math.round(dpi)}dpi).`;
+    if($('dpiMsg').textContent!==msg) $('dpiMsg').textContent=msg;
+    $('dpiFix').textContent=`${target}px로 올리기`;
+  }
+  if(note.hidden===show) note.hidden=!show;
+}
+$('dpiFix').addEventListener('click', ()=>{
+  S.size=dpiFixSize(S);
+  $('size').value=String(S.size);
+  $('size').focus();                     // 버튼이 사라지므로 포커스를 바뀐 칸으로
+  schedule();
+});
 $('reseed').addEventListener('click', ()=>{
   S.seed=(Math.random()*2147483647)|0;
   schedule();
@@ -2088,8 +2123,8 @@ $('undo').addEventListener('click', async ()=>{
 });
 
 $('reset').addEventListener('click', async ()=>{
-  if(!confirm('모양·색·낡은 느낌을 처음 상태로 되돌릴까요? 입력한 글자는 그대로 둡니다.')) return;
-  rememberUndo('처음 설정으로 되돌렸습니다.', $('reset').parentElement);
+  // 확인 창은 띄우지 않는다 — 바로 아래에 뜨는 '되돌리기'로 한 번에 취소할 수 있다
+  rememberUndo('모양·색을 처음 설정으로 되돌렸습니다. 입력한 글자는 그대로예요.', $('reset').parentElement);
   const keep={text:S.text, suffix:S.suffix};   // 입력한 이름과 한자 변환 결과는 남긴다
   Object.assign(S, JSON.parse(JSON.stringify(DEFAULTS)), keep);
   S.seed=(Math.random()*2147483647)|0;
@@ -2372,13 +2407,32 @@ $('hjCancel').addEventListener('click', ()=>hjDlg.close());
 $('hjApply').addEventListener('click', ()=>{
   applyHanja().catch(err=>{ hjNote.textContent='한자를 적용하지 못했습니다. 새로고침한 뒤 다시 해 보세요.'; console.error(err); });
 });
-/* 후보를 뜻이나 한자로 거른다. '그대로'·'한글로' 칩은 늘 보인다. */
+/* 후보를 뜻이나 한자로 거른다. '그대로'·'한글로' 칩은 늘 보인다.
+   접혀 있는 인명용 추가 한자 가운데 맞는 것이 있으면 펼쳐서 함께 보여 주고, 맞는 것이 없는 글자에는 그렇다고 알린다. */
 function filterHanjaChips(){
   const q=$('hjSearch').value.trim();
-  hjRows.querySelectorAll('.hj-chip').forEach(c=>{
-    if(c.classList.contains('keep') || c.classList.contains('hangul')){ c.hidden=false; return; }
-    const sub=c.querySelector('small');
-    c.hidden=!!q && !(c.dataset.ch.includes(q) || (sub && sub.textContent.includes(q)));
+  const hit=e=>e.ch.includes(q) || e.hun.includes(q);
+  if(q) hjRows.querySelectorAll('.hj-more').forEach(more=>{
+    const row=HJ.rows.find(r=>r.i===+more.dataset.i), g=row && row.groups[+more.dataset.g];
+    if(g && g.rare.some(hit)) expandRare(more);
+  });
+  hjRows.querySelectorAll('.hj-row').forEach(sec=>{
+    let total=0, shown=0, rareShown=0;
+    sec.querySelectorAll('.hj-chip').forEach(c=>{
+      if(c.classList.contains('keep') || c.classList.contains('hangul')){ c.hidden=false; return; }
+      const sub=c.querySelector('small');
+      c.hidden=!!q && !(c.dataset.ch.includes(q) || (sub && sub.textContent.includes(q)));
+      total++;
+      if(!c.hidden){ shown++; if(c.classList.contains('rare')) rareShown++; }
+    });
+    // 찾는 동안에는 맞는 것이 없는 '더 보기'와, 보이는 인명용 한자가 없는 설명을 감춘다
+    const more=sec.querySelectorAll('.hj-more');
+    more.forEach(el=>{ el.hidden=!!q; });
+    sec.querySelectorAll('.hj-rarehint').forEach(el=>{ el.hidden=!!q && !rareShown; });
+    let none=sec.querySelector('.hj-nohit');
+    const noHit=!!q && !shown && (total>0 || more.length>0);
+    if(noHit && !none){ none=noteEl('hj-empty hj-nohit', ''); sec.querySelector('.hj-chips').appendChild(none); }
+    if(none){ none.hidden=!noHit; if(noHit) none.textContent=`‘${q}’에 맞는 한자가 없습니다`; }
   });
 }
 $('hjSearch').addEventListener('input', filterHanjaChips);
@@ -2553,6 +2607,11 @@ function schedule(){
       metaEl.textContent = `${fontMetaLabel(S)} · ${S.style==='yang'?'양각':'음각'} · 저장 ${S.size}px${S.mm ? ' · 문서에 '+S.mm+'mm' : ''} · ${bg}`;
       const note=fontNoteText(S);
       if(fontNoteEl.textContent!==note) fontNoteEl.textContent=note;   // 같은 안내를 스크린리더가 거듭 읽지 않게
+      // 미리보기 그림을 스크린리더에 말로 알려 준다 — 캔버스는 그림이라 그대로는 아무것도 읽히지 않는다
+      const shape=$('shape').querySelector('[aria-pressed=true]');
+      const alt=`도장 미리보기: ${stampChars(S).join('') || '글자 없음'} · ${shape ? shape.textContent : ''} · ${S.style==='yang'?'양각':'음각'}`;
+      if(view.getAttribute('aria-label')!==alt) view.setAttribute('aria-label', alt);
+      syncDpiNote();                             // 고른 mm 에 비해 이미지가 작으면 알린다
       queueFontTiles();                          // 글씨체 고르기 타일도 바뀐 설정으로 (펼쳐져 있을 때만)
     }catch(err){
       setStatus('도장을 그리지 못했습니다. 새로고침하거나 글씨체·글자를 바꿔 보세요.', 'err');
@@ -2561,6 +2620,20 @@ function schedule(){
     saveState();
   });
 }
+/* 미리보기 캔버스의 픽셀 수를 화면에 보이는 크기 × 화면 배율에 맞춘다.
+   700px 로 고정해 두면 레티나(배율 2)에서는 모자라 흐리고, 배율 1 화면이나 휴대폰에서는 남아 헛일을 한다.
+   캔버스 크기를 바꾸면 그림이 지워지므로 바로 다시 그린다(다음 프레임을 기다리면 한 번 깜박인다).
+   시작하면서 저장된 설정을 되살리기 전에는 그리지 않는다 — 기본 설정의 도장이 잠깐 비치지 않게. */
+function fitViewCanvas(){
+  const w=view.getBoundingClientRect().width;
+  if(!w) return;                                   // 화면에 보이지 않는 동안에는 그대로 둔다
+  const px=Math.max(300, Math.min(1000, Math.round(w*(window.devicePixelRatio||1))));
+  if(Math.abs(px-view.width)<2) return;            // 반올림 차이로 거듭 다시 그리지 않는다
+  view.width=view.height=px;
+  if(shownKey){ try{ render(vctx, px, S); }catch(e){ console.error(e); } }
+}
+if(window.ResizeObserver) new ResizeObserver(fitViewCanvas).observe($('cbox'));
+window.addEventListener('resize', fitViewCanvas);   // 브라우저 확대·축소(배율 변화)도 여기로 온다
 
 /* ---- 저장 ---- */
 function sanitize(s){
@@ -2759,12 +2832,15 @@ async function embedFontCss(uses){
 }
 /* 내 글꼴은 글꼴 파일을 SVG 에 넣지 않고(라이선스) 글자 윤곽을 path 로 옮긴다. opentype.js 는 이때만 받는다. */
 const OPENTYPE_URL='https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js';
+// 받은 파일이 이 해시와 다르면 브라우저가 실행하지 않는다(CDN 이 바뀌거나 변조된 경우). 버전을 올리면 해시도 함께 바꾼다:
+//   curl -s <주소> | openssl dgst -sha512 -binary | openssl base64 -A
+const OPENTYPE_SRI='sha512-Ro+jjHMdfC0ZYcLjWhxVxZtGWFbIGsfvZbVCU3EYCr/aP4dIyzHkSeuhF3wQHb43wz2UCs0M7o16+lAC3/muYA==';
 let opentypePromise=null;
 function loadOpentype(){
   if(!opentypePromise) opentypePromise=new Promise((resolve, reject)=>{
     if(window.opentype){ resolve(window.opentype); return; }
     const sc=document.createElement('script');
-    sc.src=OPENTYPE_URL; sc.crossOrigin='anonymous';
+    sc.src=OPENTYPE_URL; sc.crossOrigin='anonymous'; sc.integrity=OPENTYPE_SRI;
     sc.onload=()=>window.opentype ? resolve(window.opentype) : reject(new Error('opentype.js'));
     sc.onerror=()=>{ opentypePromise=null; reject(new Error('opentype.js 를 받지 못했습니다')); };
     document.head.appendChild(sc);
@@ -2910,6 +2986,7 @@ shareBtn.addEventListener('click', ()=>withBusy('공유할 이미지를 만들�
   setPaper(!!(restored && restored.paper));
   // 웹폰트 조각이 뒤늦게 뜨면(한자·印 등) 그 모양으로 다시 그린다
   try{ document.fonts.addEventListener('loadingdone', ()=>schedule()); }catch(e){}
+  fitViewCanvas();                             // 미리보기 캔버스를 화면 크기·배율에 맞춘다
   schedule();                                  // 폰트 로딩 전에도 일단 보여준다
   // 브라우저가 새로고침 때 입력값을 되살려 놓는 경우가 있어, 로드 후 한 번 더 맞춘다
   window.addEventListener('load', ()=>{ pushStateToUI(); schedule(); });
