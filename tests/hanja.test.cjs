@@ -91,14 +91,23 @@ test('applyHanjaChoices replaces 1:1 and keeps UTF-16 length',()=>{
   assert.equal(H.applyHanjaChoices('남궁 연',[null,'宮',null,'姸']),'남宮 姸');
   assert.equal(H.applyHanjaChoices('',[]),'');
 });
-test('FONTS entries match the Google Fonts link and have valid fallback chains',()=>{
+test('FONTS entries match GOOGLE_FONTS or the local fonts and have valid fallback chains',()=>{
   const c=vm.createContext({});
   const fontsEnd=script.indexOf('];',script.indexOf('const FONTS = ['))+2;
   vm.runInContext(script.slice(script.indexOf('const HANJA_GROUP='),fontsEnd),c);
   vm.runInContext(script.slice(script.indexOf('function fontSpec('),script.indexOf('async function ensureFont(')),c);
-  const {FONTS,fontSpec}=vm.runInContext('({FONTS,fontSpec})',c);
-  const link=html.match(/<link href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)"/)[1];
-  const linked=new Set([...link.matchAll(/family=([^&:]+)/g)].map(m=>decodeURIComponent(m[1]).replace(/\+/g,' ')));
+  const {FONTS,fontSpec,GOOGLE_FONTS,googleCssUrl}=vm.runInContext('({FONTS,fontSpec,GOOGLE_FONTS,googleCssUrl})',c);
+  // 구글 폰트는 글씨체마다 CSS 를 따로, 처음 쓸 때 받는다 — 받을 글꼴과 굵기는 GOOGLE_FONTS 에 있다
+  const linked=new Set(Object.keys(GOOGLE_FONTS));
+  assert.equal(googleCssUrl('Yeon Sung'),'https://fonts.googleapis.com/css2?family=Yeon+Sung:wght@400&display=swap');
+  assert.equal(googleCssUrl(['Gangwon Edu Modu Bold','MyFont-x']),'');
+  // <head> 의 링크는 화면 글씨체만 받는다. 스크립트는 그 글꼴을 받은 것으로 치므로 GOOGLE_FONTS 와 굵기까지 같아야 한다
+  const links=[...html.matchAll(/<link href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)"/g)].map(m=>m[1]);
+  assert.equal(links.length,2);assert.equal(links[0],links[1]);   // 본 링크와 <noscript> 링크
+  const ui=[...links[0].matchAll(/family=([^&:]+)/g)].map(m=>decodeURIComponent(m[1]).replace(/\+/g,' '));
+  assert.deepEqual(ui,['Nanum Gothic','Nanum Myeongjo']);
+  assert.equal(googleCssUrl(ui),links[0]);
+  assert.match(script,/UI_FONT_FAMS=\['Nanum Gothic','Nanum Myeongjo'\]/);   // 스크립트가 '이미 받았다'고 치는 글꼴과 같다
   // 구글 폰트에 없는 글씨체는 <style id="localFonts"> 에 @font-face 로 들어 있고, 그 조각 파일이 저장소에 있어야 한다
   const local=html.match(/<style id="localFonts">([\s\S]*?)<\/style>/)[1];
   for(const m of local.matchAll(/font-family:'([^']+)'[^}]*url\(([^)]+)\)/g)){
@@ -108,8 +117,9 @@ test('FONTS entries match the Google Fonts link and have valid fallback chains',
   const seen=new Set(), labels=new Set();
   assert.ok(linked.has('Gyeonggi Batang Bold')&&linked.has('Gangwon Edu Modu Bold'));
   for(const f of FONTS){
-    if(!f.hidden) assert.ok(linked.has(f.fam),'구글 폰트 링크에 없는 글씨체: '+f.fam);
-    for(const fb of [].concat(f.fb||[])) assert.ok(linked.has(fb),'링크에 없는 대체 글씨체: '+fb);
+    if(!f.hidden) assert.ok(linked.has(f.fam),'GOOGLE_FONTS 에도 직접 올린 글씨체에도 없는 글씨체: '+f.fam);
+    if(!f.hidden&&GOOGLE_FONTS[f.fam]) assert.ok(GOOGLE_FONTS[f.fam].includes(f.w),'GOOGLE_FONTS 에 없는 굵기: '+f.fam+' '+f.w);
+    for(const fb of [].concat(f.fb||[])) assert.ok(linked.has(fb),'받을 곳이 없는 대체 글씨체: '+fb);
     if(f.hangul===false) assert.ok(f.hanja===true&&[].concat(f.fb||[]).length>0,'한자 전용인데 대체 글씨체가 없음: '+f.fam);
     const key=f.fam+'|'+f.w+'|'+[].concat(f.fb||[]).join('+');
     assert.ok(!seen.has(key),'같은 글씨체가 두 번: '+key);seen.add(key);

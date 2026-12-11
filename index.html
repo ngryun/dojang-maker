@@ -9,10 +9,12 @@
 <title>도장 만들기 — 투명배경 인감 이미지 생성기</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Song+Myung&family=Gowun+Batang:wght@400;700&family=Hahmlet:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Black+Han+Sans&family=Do+Hyeon&family=Jua&family=Gaegu:wght@400;700&family=East+Sea+Dokdo&family=Yeon+Sung&family=Nanum+Pen+Script&family=Gugi&family=Nanum+Gothic:wght@400;700;800&family=Noto+Sans+KR:wght@900&family=Noto+Serif+JP:wght@900&family=Yuji+Syuku&family=Yuji+Boku&family=LXGW+WenKai+TC:wght@700&family=Cactus+Classical+Serif&family=Shippori+Mincho+B1:wght@800&display=swap" rel="stylesheet" media="print" id="fontCss" onload="this.media='all'">
-<!-- 글씨체 24종의 CSS(압축해도 500KB 남짓)가 첫 화면을 막지 않도록 media="print" 로 받아 두었다가 다 오면 적용한다.
-     글꼴 파일은 어차피 글자를 쓸 때만 받는다. 스크립트 쪽(ensureFont)은 이 CSS 가 적용될 때까지 기다린다. -->
-<noscript><link href="https://fonts.googleapis.com/css2?family=Nanum+Myeongjo:wght@400;700;800&family=Song+Myung&family=Gowun+Batang:wght@400;700&family=Hahmlet:wght@400;700;900&family=Noto+Serif+KR:wght@400;700;900&family=Black+Han+Sans&family=Do+Hyeon&family=Jua&family=Gaegu:wght@400;700&family=East+Sea+Dokdo&family=Yeon+Sung&family=Nanum+Pen+Script&family=Gugi&family=Nanum+Gothic:wght@400;700;800&family=Noto+Sans+KR:wght@900&family=Noto+Serif+JP:wght@900&family=Yuji+Syuku&family=Yuji+Boku&family=LXGW+WenKai+TC:wght@700&family=Cactus+Classical+Serif&family=Shippori+Mincho+B1:wght@800&display=swap" rel="stylesheet"></noscript>
+<!-- 여기서는 화면 글씨체(나눔고딕·나눔명조)만 받는다. 첫 화면을 막지 않도록 media="print" 로 받아 두었다가 다 오면 적용한다.
+     도장 글씨체의 CSS 는 글씨체마다 따로, 그 글씨체를 처음 쓸 때 스크립트(loadFamilyCss)가 받는다 —
+     스물 남짓을 한꺼번에 받으면 압축해도 550KB 라 첫 방문이 느리다. 글꼴 파일은 어차피 글자를 쓸 때만 받는다.
+     받을 글씨체와 굵기는 아래 JS 의 GOOGLE_FONTS 에 적는다(이 링크의 두 글씨체도 거기에 같은 굵기로 있어야 한다). -->
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&display=swap" rel="stylesheet" media="print" id="fontCss" onload="this.media='all'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&family=Nanum+Myeongjo:wght@400;700;800&display=swap" rel="stylesheet"></noscript>
 <!-- 구글 폰트에 없는 무료 공공 글씨체(강원교육 서체·경기천년체). fonts/ 의 woff2 조각을 글자 범위별로 받는다.
      아래 블록은 tools/build-local-fonts.cjs 가 만들어 넣으니 손으로 고치지 않는다.
      다른 무료 글씨체를 넣을 때도 그 스크립트의 FONTS 에 더하고 아래 JS 의 FONTS 배열에 같은 fam 으로 추가한다. -->
@@ -1002,6 +1004,22 @@
 const HANJA_GROUP='한자 전용 · 한글은 노토 세리프로';
 const HANJA_FB=['Noto Serif KR','Noto Serif JP'];   // 한글 → 노토 세리프 KR, KR 에도 없는 한자 → 같은 디자인의 JP
 const LOCAL_GROUP='강원교육 · 경기천년 서체';
+/* 구글 폰트에서 받는 글꼴과 굵기. 글씨체마다 CSS 를 따로, 처음 쓸 때 받는다(loadFamilyCss).
+   FONTS 에 구글 폰트 글씨체를 더하면 여기에도 그 굵기를 적는다. 대체 글씨체(fb)로 쓰일 때의 굵기도 여기에 있어야 한다. */
+const GOOGLE_FONTS = {
+  'Nanum Gothic':[400,700,800], 'Nanum Myeongjo':[400,700,800],   // 화면 글씨체로도 쓴다 — <link id="fontCss"> 가 미리 받는다
+  'Song Myung':[400], 'Hahmlet':[900], 'Gowun Batang':[400,700],
+  'Noto Serif KR':[400,700,900],                                  // 400·700 은 가는 한자 전용 글씨체·내 글꼴의 대체 글씨체로 쓰일 때
+  'Black Han Sans':[400], 'Do Hyeon':[400], 'Jua':[400], 'Gaegu':[700],
+  'East Sea Dokdo':[400], 'Yeon Sung':[400], 'Nanum Pen Script':[400], 'Gugi':[400],
+  'Noto Sans KR':[900], 'Noto Serif JP':[900],
+  'Yuji Syuku':[400], 'Yuji Boku':[400], 'LXGW WenKai TC':[700], 'Cactus Classical Serif':[400], 'Shippori Mincho B1':[800],
+};
+/* 글꼴 이름(들)의 구글 폰트 CSS 주소. 구글 폰트가 아닌 이름(직접 올린 글씨체·내 글꼴)은 빼고, 하나도 없으면 '' */
+function googleCssUrl(fams){
+  const q=[].concat(fams).filter(f=>GOOGLE_FONTS[f]).map(f=>`family=${f.replace(/ /g,'+')}:wght@${GOOGLE_FONTS[f].join(';')}`);
+  return q.length ? `https://fonts.googleapis.com/css2?${q.join('&')}&display=swap` : '';
+}
 const FONTS = [
   { fam:'Nanum Myeongjo',  w:800, label:'나눔명조 굵게',   group:'도장 느낌' },
   { fam:'Song Myung',      w:400, label:'송명',            group:'도장 느낌' },
@@ -1120,7 +1138,7 @@ function noiseFor(seed){
 }
 /* 큰 이미지에서 픽셀마다 fBm을 부르면 느리므로, 절반 해상도 필드를 만들어 두고 보간해 쓴다.
    필드는 크기·seed·주파수에만 달려 있어 색·테두리·기울기 슬라이더를 움직일 때마다 다시 만들 필요가 없다.
-   미리보기(700px)와 글씨체 타일(200px × 24개)이 같은 필드를 다시 쓰도록 최근 것을 캐시한다.
+   미리보기와 글씨체 타일(200px × 서른 남짓)이 같은 필드를 다시 쓰도록 최근 것을 캐시한다.
    내보내기용 큰 필드(2048px 이면 4MB)는 한 번 쓰고 버린다. */
 const FIELD_CACHE=new Map(), FIELD_CACHE_MAX=8, FIELD_CACHE_SIZE=1024;
 function buildField(size, seed, freq){
@@ -1361,16 +1379,62 @@ function buildCells(grid, tradOrder, boxW, boxH){
    ============================================================ */
 const REF = 220; // 글자 측정용 기준 폰트 크기
 
-/* 구글 폰트 CSS 는 첫 화면을 막지 않도록 media="print" 로 받아 두었다가 다 오면 적용한다(<link onload>).
-   그 전에는 @font-face 가 하나도 없어 document.fonts.load 가 아무것도 받지 못하므로, 글꼴을 쓰기 전에 기다린다. */
-let fontCssFailed=false;                                         // 구글 폰트를 받지 못했다 — 글씨체 아래에 알린다
-const fontCssReady=new Promise(resolve=>{
+/* 구글 폰트 CSS 는 글씨체마다 따로, 그 글씨체를 처음 쓸 때 받는다.
+   CSS 가 적용되기 전에는 그 글씨체의 @font-face 가 없어 document.fonts.load 가 아무것도 받지 못하므로, 글꼴을 쓰기 전에 기다린다.
+   받은 CSS 는 <link> 가 아니라 <style> 로, 도착한 차례대로 <head> 맨 끝에 붙인다. 크롬은 스타일시트가 맨 끝이 아닌 자리에
+   끼어들면(여러 <link> 를 붙였는데 앞의 것이 나중에 도착할 때도 그렇다) 이미 받아 둔 글꼴을 '안 받은 것'으로 되돌려,
+   다음에 그릴 때 대체 글씨체가 한 번 비친다. 맨 끝에 덧붙이기만 하면 그런 일이 없다. */
+const fontCssFailed=new Set();    // CSS 를 받지 못한 글꼴 이름 — 글씨체 아래에 알린다
+const famCss=new Map();           // 글꼴 이름 → Promise(받았으면 true). CSS 가 적용됐거나 기다리기를 그만뒀을 때 끝난다
+const famCssText=new Map();       // 글꼴 이름 → Promise(CSS 글). SVG 에 글꼴을 넣을 때도 이것을 읽는다
+const FONT_CSS_WAIT=8000;         // 응답이 아예 없을 때도 영원히 기다리지 않는다
+function familyCssText(fam){
+  let p=famCssText.get(fam);
+  if(!p){
+    p=fetch(googleCssUrl(fam)).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); });
+    famCssText.set(fam, p);
+    p.catch(()=>famCssText.delete(fam));           // 받지 못했으면 다음에 다시 받아 본다
+  }
+  return p;
+}
+/* CSS 하나가 적용되기를 FONT_CSS_WAIT 까지만 기다린다. work: 적용되면 끝나는 Promise, fams: 그 CSS 에 든 글꼴 이름들 */
+function settleFontCss(work, fams){
+  return new Promise(resolve=>{
+    let waiting=true;
+    const finish=ok=>{
+      fams.forEach(f=>{ if(ok) fontCssFailed.delete(f); else fontCssFailed.add(f); });
+      if(waiting){ waiting=false; resolve(ok); }
+      else if(ok) schedule();                        // 기다리다 그만둔 뒤에 도착했다 — 그 글씨체로 다시 그린다
+    };
+    work.then(()=>finish(true), ()=>finish(false));  // 실패: CDN 차단 등 — 대체 글씨체로 그린다
+    setTimeout(()=>{ if(waiting) finish(false); }, FONT_CSS_WAIT);
+  });
+}
+/* 화면 글씨체 둘은 <link id="fontCss"> 가 미리 받는다 — media="print" 로 받아 두었다가 다 오면 적용한다(<link onload>). */
+const UI_FONT_FAMS=['Nanum Gothic','Nanum Myeongjo'];
+const uiFontCss=(()=>{
   const link=document.getElementById('fontCss');
-  if(!link || link.media==='all'){ resolve(); return; }         // 스크립트보다 먼저 도착해 이미 적용된 경우
-  link.addEventListener('load', ()=>{ fontCssFailed=false; resolve(); }, {once:true});
-  link.addEventListener('error', ()=>{ fontCssFailed=true; resolve(); }, {once:true});    // CDN 차단 — 대체 글씨체로 그린다
-  setTimeout(()=>{ if(link.media!=='all') fontCssFailed=true; resolve(); }, 8000);       // 응답이 아예 없을 때도 영원히 기다리지 않는다
-});
+  const applied=(!link || link.media==='all') ? Promise.resolve()   // media 가 이미 all 이면 스크립트보다 먼저 도착한 것
+    : new Promise((ok, fail)=>{ link.addEventListener('load', ok, {once:true}); link.addEventListener('error', fail, {once:true}); });
+  return settleFontCss(applied, UI_FONT_FAMS);
+})();
+UI_FONT_FAMS.forEach(f=>famCss.set(f, uiFontCss));
+/* 글꼴 하나의 CSS 를 받아 적용한다(한 번만). 구글 폰트가 아니면(직접 올린 글씨체·내 글꼴) 받을 것이 없다. */
+function loadFamilyCss(fam){
+  if(!GOOGLE_FONTS[fam]) return Promise.resolve(true);
+  let p=famCss.get(fam);
+  if(p) return p;
+  // 화면 글씨체 링크가 자리 잡은 뒤에 붙인다 — 그 링크는 <head> 앞쪽에 있어, 이보다 늦게 적용되면 '끼어드는' 스타일시트가 된다
+  const work=Promise.all([familyCssText(fam), uiFontCss]).then(([css])=>{
+    const el=document.createElement('style');
+    el.dataset.font=fam; el.textContent=css;
+    document.head.appendChild(el);
+  });
+  work.catch(()=>famCss.delete(fam));              // 받지 못했으면 그 글씨체를 다음에 쓸 때 다시 받아 본다
+  p=settleFontCss(work, [fam]);
+  famCss.set(fam, p);
+  return p;
+}
 /* 글꼴에 없는 글자(한자 전용 글씨체의 한글, KR 에 없는 인명용 한자)는 fb 의 대체 글씨체가 차례로 이어 그린다. */
 function fontSpec(f, px){
   const fb=[].concat(f.fb||[]).map(x=>`"${x}", `).join('');
@@ -1378,7 +1442,7 @@ function fontSpec(f, px){
 }
 
 async function ensureFont(f, sample){
-  await fontCssReady;
+  await Promise.all([f.fam].concat(f.fb||[]).map(loadFamilyCss));   // 대체 글씨체의 CSS 도 함께
   try{
     await document.fonts.load(fontSpec(f, 100), sample || '가');
     await document.fonts.load(fontSpec(f, REF), sample || '가');
@@ -2300,6 +2364,7 @@ function openHanjaDialog(){
     return;
   }
   HJ.text=text; HJ.rows=rows; HJ.choices=[...text].map(()=>null);
+  loadFamilyCss('Noto Serif KR');                  // '결과' 미리보기와, 적용하면 골라 줄 한자 글씨체
   renderHanjaRows();
   $('hjSearch').value='';
   $('hjSuffix').checked=true;
@@ -2561,7 +2626,7 @@ const FB_LABEL={'Noto Serif KR':'노토 세리프', 'Noto Sans KR':'노토 산�
 function fontNoteText(st){
   const f=mainFont(st), hf=hanjaFont(st), text=st.text+st.suffix, own=hf===f ? '이 글씨체' : '한자 글씨체';
   // 구글 폰트를 받지 못했다 (강원교육·경기천년 글씨체와 내 글꼴은 이 폴더·브라우저에 있어 괜찮다)
-  if(fontCssFailed && [f, hf].some(x=>!x.custom && x.group!==LOCAL_GROUP))
+  if([f, hf].some(x=>fontCssFailed.has(x.fam)))
     return '글씨체를 받아오지 못해 컴퓨터 기본 글씨체로 그려집니다. 인터넷 연결을 확인한 뒤 새로고침하세요.';
   // 한자 글씨체를 따로 골랐고 글자가 모두 한자면, 한글 글씨체 격자를 눌러도 도장이 바뀌지 않는다
   if(st.hanjaFontIdx>=0 && hasHanja(text) && !hasHangul(text))
@@ -2773,16 +2838,21 @@ function downloadBlob(blob, name){
 /* ---- SVG 내보내기 ----
    잉크 번짐 없이 테두리와 글자를 벡터로 적는다. 글자는 <text> 로 두고, 다른 컴퓨터에서도 같은 글씨체로 보이도록
    구글 폰트의 woff2 조각 가운데 쓰인 글자가 든 것만 골라 SVG 안에 넣는다 (브라우저·인쇄에서 그대로 보인다).
-   글꼴을 받지 못하면 글꼴 이름만 적고 구글 폰트 CSS 를 @import 로 가리킨다. */
-const FONT_CSS_URL=($('fontCss')||{}).href||'';
-let fontFacesPromise=null;
-function fontFaces(){                              // 구글 폰트 CSS 와 직접 올린 글씨체(localFonts)의 @font-face 목록. 한 번만 받는다.
-  if(!fontFacesPromise){
-    const local=($('localFonts')||{}).textContent||'';
-    fontFacesPromise=fetch(FONT_CSS_URL).then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.text(); })
-      .then(css=>parseFontFaces(css+'\n'+local)).catch(err=>{ fontFacesPromise=null; throw err; });
+   글꼴을 받지 못하면 글꼴 이름만 적고 쓰인 글씨체의 구글 폰트 CSS 를 @import 로 가리킨다. */
+/* 글꼴 이름 → 그 글꼴의 @font-face 목록(Promise). 글꼴마다 한 번만 읽는다.
+   구글 폰트는 그 글씨체의 CSS 를 받아 읽고, 직접 올린 글씨체는 <style id="localFonts"> 에서 읽는다. */
+const familyFaces=new Map();
+let localFaces=null;
+function facesOfFamily(fam){
+  let p=familyFaces.get(fam);
+  if(!p){
+    const url=googleCssUrl(fam);
+    p=url ? familyCssText(fam).then(parseFontFaces)
+          : Promise.resolve((localFaces || (localFaces=parseFontFaces(($('localFonts')||{}).textContent||''))).filter(x=>x.fam===fam));
+    familyFaces.set(fam, p);
+    p.catch(()=>familyFaces.delete(fam));          // 받지 못했으면 다음에 다시 받아 본다
   }
-  return fontFacesPromise;
+  return p;
 }
 /* "@font-face{font-family:'X'; font-weight:900; src:url(…woff2) format('woff2'); unicode-range:U+AC00-D7A3,…}" 블록들 */
 function parseFontFaces(css){
@@ -2819,7 +2889,9 @@ function facesFor(faces, f, chars){
 }
 /* uses: [[글씨체, 그 글씨체로 그릴 글자들], …] */
 async function embedFontCss(uses){
-  const all=await fontFaces(), faces=[...new Set(uses.flatMap(([f, chars])=>facesFor(all, f, chars)))];
+  const fams=[...new Set(uses.flatMap(([f])=>[f.fam].concat(f.fb||[])))];
+  const all=(await Promise.all(fams.map(facesOfFamily))).flat();
+  const faces=[...new Set(uses.flatMap(([f, chars])=>facesFor(all, f, chars)))];
   const parts=await Promise.all(faces.map(async x=>{
     const r=await fetch(x.url);
     if(!r.ok) throw new Error('HTTP '+r.status);
@@ -2881,9 +2953,11 @@ function stampSVG(st, size, fontCss, outline=new Map()){
     const gl=ot.charToGlyph(q.ch); if(!gl || !gl.index) return '';   // 글꼴에 없는 글자는 <text>(대체 글씨체)로
     return gl.getPath(-q.gx-q.adv/2, q.gy, REF).toPathData(2);
   };
+  const textFams=new Set();                          // <text> 로 적은 글자의 글꼴 이름들(대체 글씨체 포함)
   const texts=g.glyphs.map(q=>{
     const d=outlineD(q), tf=`translate(${n2(q.cx)} ${n2(q.cy)}) scale(${n4(q.sx)} ${n4(q.sy)})`;
     if(d) return `<path transform="${tf}" d="${d}"/>`;
+    [q.f.fam].concat(q.f.fb||[]).forEach(x=>textFams.add(x));
     return `<text transform="${tf}" x="${n2(-q.gx)}" y="${n2(q.gy)}"${own(q)}>${esc(q.ch)}</text>`;
   }).join('');
   const textG=fill=>`<g fill="${fill}" font-family="${esc(fontFamilyList(g.f))}" font-weight="${g.f.w}" font-size="${REF}" text-anchor="middle">${texts}</g>`;
@@ -2898,7 +2972,9 @@ function stampSVG(st, size, fontCss, outline=new Map()){
   }else{
     body=(g.outer ? stroke(g.outer, color) : '')+(g.double ? stroke(g.double, color) : '')+textG(color);
   }
-  const style=fontCss ? `<style>${fontCss}</style>` : `<style>@import url("${esc(FONT_CSS_URL)}");</style>`;
+  // 글꼴을 넣지 못했으면 <text> 에 쓰인 글씨체의 구글 폰트 CSS 를 가리켜 둔다 — 인터넷이 되는 브라우저에서는 그 글씨체로 보인다
+  const importUrl=fontCss ? '' : googleCssUrl([...textFams]);
+  const style=fontCss ? `<style>${fontCss}</style>` : importUrl ? `<style>@import url("${esc(importUrl)}");</style>` : '';
   const dim=st.mm>0 ? +imageMm(size, st).toFixed(3)+'mm' : size;   // 도장이 st.mm 가 되도록 여백만큼 크게 적는다
   return `<?xml version="1.0" encoding="UTF-8"?>\n`
     +`<svg xmlns="http://www.w3.org/2000/svg" width="${dim}" height="${dim}" viewBox="0 0 ${size} ${size}">`
